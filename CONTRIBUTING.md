@@ -201,6 +201,18 @@ When reporting bugs or requesting features:
 4. Include relevant environment information
 5. Be specific about expected vs actual behavior
 
+## Hermes Desktop App
+
+The monorepo includes a Tauri desktop client for [Hermes Agent](https://github.com/NousResearch/hermes-agent) with Honcho memory integration at `apps/desktop/`.
+
+```bash
+pnpm install
+cd sdks/typescript && pnpm build && cd ../..
+cd apps/desktop && pnpm tauri dev
+```
+
+See [apps/desktop/README.md](./apps/desktop/README.md) for details. Requires Rust 1.85+ and Tauri system dependencies on your OS.
+
 ## Questions and Support
 
 - **General questions** - Join our [Discord](http://discord.gg/honcho)

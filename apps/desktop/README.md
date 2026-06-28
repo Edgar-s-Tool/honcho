@@ -1,0 +1,86 @@
+# Hermes Desktop
+
+Cross-platform **Hermes Agent** desktop client with **Honcho memory** integration.
+
+Built with Tauri v2, React 19, and `@honcho-ai/sdk`.
+
+## Features
+
+- **Connection wizard** — Honcho Cloud (`api.honcho.dev`) or self-hosted (`localhost:8000`)
+- **Dialectic Chat** — SSE streaming via Honcho (same engine as Hermes `honcho_context`)
+- **Explorer** — Peers, sessions, messages, get-context
+- **Memory** — Conclusions list, semantic search, peer representation
+- **Desktop polish** — System tray, native menu, window state persistence, secure credential store
+
+## Prerequisites
+
+- [Node.js](https://nodejs.org/) 20+
+- [pnpm](https://pnpm.io/) 9+
+- [Rust](https://rustup.rs/) stable
+- [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS
+
+## Hermes CLI sync
+
+Configure Honcho memory for Hermes from the terminal:
+
+```bash
+hermes memory setup honcho
+```
+
+Or point at this app's connection settings via `~/.hermes/honcho.json`.
+
+## Development
+
+From the monorepo root:
+
+```bash
+# Build TypeScript SDK first
+cd sdks/typescript && pnpm install && pnpm build && cd ../..
+
+# Install desktop deps
+pnpm install
+
+# Run in dev mode
+cd apps/desktop
+pnpm tauri dev
+```
+
+Web-only frontend (no Tauri shell):
+
+```bash
+cd apps/desktop
+pnpm dev
+```
+
+## Build
+
+```bash
+cd apps/desktop
+pnpm tauri build
+```
+
+Artifacts appear under `src-tauri/target/release/bundle/`.
+
+## Project skills & MCP
+
+Installed for development in this repo:
+
+| Resource | Purpose |
+|----------|---------|
+| `.cursor/mcp.json` | Tauri MCP server (`@hypothesi/tauri-mcp-server`) |
+| `.claude/skills/hermes-desktop` | This app's architecture guide |
+| `.claude/skills/hermes-agent` | Hermes Agent CLI, gateway, surfaces |
+| `.claude/skills/hermes-honcho-memory` | Honcho memory provider for Hermes |
+| `.claude/skills/desktop-app` | Tauri/Electron patterns |
+
+## Architecture
+
+```
+apps/desktop/
+├── src/                 # React UI
+│   ├── features/        # connection, chat, explorer, conclusions
+│   └── lib/             # Honcho client, credentials
+└── src-tauri/           # Rust: tray, store, health check
+```
+
+Honcho API is accessed via `@honcho-ai/sdk` from `sdks/typescript/`.
