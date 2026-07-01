@@ -79,13 +79,14 @@ async fn check_peer_health(
     peer_id: String,
 ) -> Result<bool, String> {
     let url = format!(
-        "{}/v3/workspaces/{}/peers/{}",
+        "{}/v3/workspaces/{}/peers",
         base_url.trim_end_matches('/'),
-        workspace_id,
-        peer_id
+        workspace_id
     );
     let client = reqwest::Client::new();
-    let mut request = client.get(url);
+    let mut request = client
+        .post(url)
+        .json(&serde_json::json!({ "name": peer_id }));
     if !api_key.trim().is_empty() {
         request = request.header("Authorization", format!("Bearer {}", api_key));
     }
