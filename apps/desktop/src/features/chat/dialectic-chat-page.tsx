@@ -11,132 +11,162 @@ import { queryKeys } from "@/lib/query-keys";
 const REASONING_LEVELS = ["minimal", "low", "medium", "high", "max"] as const;
 
 export function DialecticChatPage() {
-  const { config } = useConnection();
-  const honcho = getHonchoClient();
-  const [query, setQuery] = useState("");
-  const [response, setResponse] = useState("");
-  const [streaming, setStreaming] = useState(false);
-  const [reasoningLevel, setReasoningLevel] =
-    useState<(typeof REASONING_LEVELS)[number]>("low");
-  const [sessionId, setSessionId] = useState("");
-  const [peerId, setPeerId] = useState(config?.peerName ?? "user");
-  const abortRef = useRef(false);
+	const { config } = useConnection();
+	const honcho = getHonchoClient();
+	const [query, setQuery] = useState("");
+	const [response, setResponse] = useState("");
+	const [streaming, setStreaming] = useState(false);
+	const [reasoningLevel, setReasoningLevel] =
+		useState<(typeof REASONING_LEVELS)[number]>("low");
+	const [sessionId, setSessionId] = useState("");
+	const [peerId, setPeerId] = useState(config?.peerName ?? "user");
+	const abortRef = useRef(false);
+	const streamAbortRef = useRef<AbortController | null>(null);
 
-  const peersQuery = useQuery({
-    queryKey: queryKeys.peers(honcho.workspaceId),
-    queryFn: async () => {
-      const page = await honcho.peers({ size: 20 });
-      return page.items;
-    },
-  });
+	const peersQuery = useQuery({
+		queryKey: queryKeys.peers(honcho.workspaceId),
+		queryFn: async () => {
+			const page = await honcho.peers({ size: 20 });
+			return page.items;
+		},
+	});
 
-  const chatMutation = useMutation({
-    mutationFn: async () => {
-      abortRef.current = false;
-      setStreaming(true);
-      setResponse("");
-      const peer = await honcho.peer(peerId);
-      const stream = await peer.chatStream(query, {
-        reasoningLevel,
-        session: sessionId || undefined,
-      });
-      let acc = "";
-      for await (const chunk of stream) {
-        if (abortRef.current) break;
-        acc += chunk;
-        setResponse(acc);
-      }
-      return acc;
-    },
-    onSettled: () => setStreaming(false),
-  });
+	const chatMutation = useMutation({
+		mutationFn: async () => {
+			abortRef.current = false;
+			setStreaming(true);
+			setResponse("");
+			const peer = await honcho.peer(peerId);
+			let acc = "";
+			const controller = new AbortController();
+			streamAbortRef.current = controller;
+			const targetPeerId =
+				config?.peerName && config?.aiPeer
+					? peerId === config.peerName
+						? config.aiPeer
+						: peerId === config.aiPeer
+							? config.peerName
+							: undefined
+					: undefined;
 
-  return (
-    <div className="flex h-full flex-col">
-      <header className="border-b border-border px-6 py-4">
-        <h2 className="text-xl font-semibold">Dialectic Chat</h2>
-        <p className="text-sm text-muted-foreground">
-          Query Honcho memory — same engine behind Hermes{" "}
-          <code className="rounded bg-muted px-1">honcho_context</code>
-        </p>
-      </header>
-      <div className="flex flex-1 flex-col gap-4 overflow-hidden p-6">
-        <div className="grid gap-3 md:grid-cols-3">
-          <div className="space-y-1">
-            <Label>Peer</Label>
-            <Input
-              list="peer-options"
-              value={peerId}
-              onChange={(e) => setPeerId(e.target.value)}
-            />
-            <datalist id="peer-options">
-              {peersQuery.data?.map((p) => (
-                <option key={p.id} value={p.id} />
-              ))}
-            </datalist>
-          </div>
-          <div className="space-y-1">
-            <Label>Session scope (optional)</Label>
-            <Input value={sessionId} onChange={(e) => setSessionId(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label>Reasoning level</Label>
-            <select
-              className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={reasoningLevel}
-              onChange={(e) =>
-                setReasoningLevel(e.target.value as (typeof REASONING_LEVELS)[number])
-              }
-            >
-              {REASONING_LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+			try {
+				const stream = await peer.chatStream(query, {
+					reasoningLevel,
+					session: sessionId || undefined,
+					signal: controller.signal,
+					target: targetPeerId,
+				});
 
-        <Textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="What do you know about my preferences?"
-          className="min-h-[100px]"
-        />
+				for await (const chunk of stream) {
+					acc += chunk;
+					setResponse(acc);
+				}
+			} catch (error) {
+				if (abortRef.current) {
+					return acc;
+				}
+				throw error;
+			} finally {
+				streamAbortRef.current = null;
+			}
 
-        <div className="flex gap-2">
-          <Button
-            onClick={() => void chatMutation.mutate()}
-            disabled={streaming || !query.trim()}
-          >
-            {streaming ? "Streaming…" : "Ask"}
-          </Button>
-          {streaming && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                abortRef.current = true;
-              }}
-            >
-              Stop
-            </Button>
-          )}
-        </div>
+			return acc;
+		},
+		onSettled: () => setStreaming(false),
+	});
 
-        <Card className="flex-1 overflow-hidden">
-          <CardContent className="h-full overflow-auto p-4">
-            {response ? (
-              <div className="prose prose-invert max-w-none text-sm">
-                <ReactMarkdown>{response}</ReactMarkdown>
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Responses stream via Honcho Dialectic (SSE).
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-  );
+	return (
+		<div className="flex h-full flex-col">
+			<header className="border-b border-border px-6 py-4">
+				<h2 className="text-xl font-semibold">Dialectic Chat</h2>
+				<p className="text-sm text-muted-foreground">
+					Query Honcho memory — same engine behind Hermes{" "}
+					<code className="rounded bg-muted px-1">honcho_context</code>
+				</p>
+			</header>
+			<div className="flex flex-1 flex-col gap-4 overflow-hidden p-6">
+				<div className="grid gap-3 md:grid-cols-3">
+					<div className="space-y-1">
+						<Label>Peer</Label>
+						<Input
+							list="peer-options"
+							value={peerId}
+							onChange={(e) => setPeerId(e.target.value)}
+						/>
+						<datalist id="peer-options">
+							{peersQuery.data?.map((p) => (
+								<option key={p.id} value={p.id} />
+							))}
+						</datalist>
+					</div>
+					<div className="space-y-1">
+						<Label>Session scope (optional)</Label>
+						<Input
+							value={sessionId}
+							onChange={(e) => setSessionId(e.target.value)}
+						/>
+					</div>
+					<div className="space-y-1">
+						<Label>Reasoning level</Label>
+						<select
+							className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+							value={reasoningLevel}
+							onChange={(e) =>
+								setReasoningLevel(
+									e.target.value as (typeof REASONING_LEVELS)[number],
+								)
+							}
+						>
+							{REASONING_LEVELS.map((l) => (
+								<option key={l} value={l}>
+									{l}
+								</option>
+							))}
+						</select>
+					</div>
+				</div>
+
+				<Textarea
+					value={query}
+					onChange={(e) => setQuery(e.target.value)}
+					placeholder="What do you know about my preferences?"
+					className="min-h-[100px]"
+				/>
+
+				<div className="flex gap-2">
+					<Button
+						onClick={() => void chatMutation.mutate()}
+						disabled={streaming || !query.trim()}
+					>
+						{streaming ? "Streaming…" : "Ask"}
+					</Button>
+					{streaming && (
+						<Button
+							variant="outline"
+							onClick={() => {
+								abortRef.current = true;
+								streamAbortRef.current?.abort();
+							}}
+						>
+							Stop
+						</Button>
+					)}
+				</div>
+
+				<Card className="flex-1 overflow-hidden">
+					<CardContent className="h-full overflow-auto p-4">
+						{response ? (
+							<div className="prose prose-invert max-w-none text-sm">
+								<ReactMarkdown>{response}</ReactMarkdown>
+							</div>
+						) : (
+							<p className="text-sm text-muted-foreground">
+								Responses stream via Honcho Dialectic (SSE).
+							</p>
+						)}
+					</CardContent>
+				</Card>
+			</div>
+		</div>
+	);
 }

@@ -19,8 +19,7 @@ const STORE_KEY: &str = "connection";
 
 #[tauri::command]
 async fn load_connection(app: AppHandle) -> Result<Option<ConnectionConfig>, String> {
-    let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH)
-        .map_err(|e| e.to_string())?;
+    let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH).map_err(|e| e.to_string())?;
     let value = store.get(STORE_KEY);
     match value {
         Some(v) => serde_json::from_value(v).map_err(|e| e.to_string()),
@@ -30,8 +29,7 @@ async fn load_connection(app: AppHandle) -> Result<Option<ConnectionConfig>, Str
 
 #[tauri::command]
 async fn save_connection(app: AppHandle, config: ConnectionConfig) -> Result<(), String> {
-    let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH)
-        .map_err(|e| e.to_string())?;
+    let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH).map_err(|e| e.to_string())?;
     store.set(
         STORE_KEY,
         serde_json::to_value(&config).map_err(|e| e.to_string())?,
@@ -41,8 +39,7 @@ async fn save_connection(app: AppHandle, config: ConnectionConfig) -> Result<(),
 
 #[tauri::command]
 async fn clear_connection(app: AppHandle) -> Result<(), String> {
-    let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH)
-        .map_err(|e| e.to_string())?;
+    let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH).map_err(|e| e.to_string())?;
     store.delete(STORE_KEY);
     store.save().map_err(|e| e.to_string())
 }
@@ -51,12 +48,11 @@ async fn clear_connection(app: AppHandle) -> Result<(), String> {
 async fn check_health(base_url: String, api_key: String) -> Result<bool, String> {
     let url = format!("{}/v3/workspaces?size=1", base_url.trim_end_matches('/'));
     let client = reqwest::Client::new();
-    let response = client
-        .get(url)
-        .header("Authorization", format!("Bearer {}", api_key))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut request = client.get(url);
+    if !api_key.trim().is_empty() {
+        request = request.header("Authorization", format!("Bearer {}", api_key));
+    }
+    let response = request.send().await.map_err(|e| e.to_string())?;
     Ok(response.status().is_success())
 }
 

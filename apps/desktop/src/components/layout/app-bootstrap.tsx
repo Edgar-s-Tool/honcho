@@ -1,29 +1,32 @@
-import { useRouter } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useConnection } from "@/features/connection/connection-context";
 
 export function AppBootstrap({ children }: { children: React.ReactNode }) {
-  const { config, isLoading } = useConnection();
-  const router = useRouter();
+	const { config, isLoading } = useConnection();
+	const router = useRouter();
+	const pathname = useRouterState({
+		select: (state) => state.location.pathname,
+	});
+	const isConnect = pathname === "/connect";
+	const shouldRedirectToConnect = !isLoading && !config && !isConnect;
+	const shouldRedirectToChat = !isLoading && !!config && isConnect;
 
-  useEffect(() => {
-    if (isLoading) return;
-    const path = router.state.location.pathname;
-    const isConnect = path === "/connect";
-    if (!config && !isConnect) {
-      void router.navigate({ to: "/connect" });
-    } else if (config && isConnect) {
-      void router.navigate({ to: "/chat" });
-    }
-  }, [config, isLoading, router]);
+	useEffect(() => {
+		if (shouldRedirectToConnect) {
+			void router.navigate({ to: "/connect" });
+		} else if (shouldRedirectToChat) {
+			void router.navigate({ to: "/chat" });
+		}
+	}, [router, shouldRedirectToChat, shouldRedirectToConnect]);
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-muted-foreground">
-        Loading…
-      </div>
-    );
-  }
+	if (isLoading || shouldRedirectToConnect || shouldRedirectToChat) {
+		return (
+			<div className="flex min-h-screen items-center justify-center text-muted-foreground">
+				Loading…
+			</div>
+		);
+	}
 
-  return children;
+	return children;
 }
