@@ -6,7 +6,9 @@ Built with Tauri v2, React 19, and `@honcho-ai/sdk`.
 
 ## Features
 
-- **Connection wizard** — Honcho Cloud (`api.honcho.dev`) or self-hosted (`localhost:8000`)
+- **Connection wizard** — Cloud or local; **one scoped API key per AI peer**
+- **Agent switcher** — swap active agent (and scoped key) from sidebar
+- **Key minting** — admin key → `POST /v3/keys` per peer, or paste from dashboard
 - **Dialectic Chat** — SSE streaming via Honcho (same engine as Hermes `honcho_context`)
 - **Explorer** — Peers, sessions, messages, get-context
 - **Memory** — Conclusions list, semantic search, peer representation

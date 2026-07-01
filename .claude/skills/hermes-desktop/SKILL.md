@@ -26,9 +26,17 @@ Cross-platform **Hermes Agent** desktop client with **Honcho memory** integratio
 | Concept | Hermes | Honcho |
 |---------|--------|--------|
 | User | `peerName` in honcho.json | User peer |
-| AI | `aiPeer` (default `hermes`) | AI peer |
-| Sessions | `sessionStrategy` | Session |
-| Tools | `honcho_profile`, `honcho_search`, `honcho_context`, `honcho_conclude` | API/SDK |
+| AI agent | `aiPeer` per host/profile | AI peer |
+| **Auth** | one scoped key per `aiPeer` | `POST /v3/keys?workspace_id=&peer_id=` |
+| Admin key | mint only, not runtime | workspace/admin JWT |
+
+## Scoped keys (one per AI peer)
+
+- Runtime Honcho client uses **only** the active agent's `scopedApiKey`
+- `adminApiKey` is stored for minting/rotation, never passed to `@honcho-ai/sdk`
+- Mint: `lib/scoped-keys.ts` → `POST /v3/keys`
+- Switch agent: sidebar `AgentSwitcher` rebuilds SDK client with new key
+- Cloud fallback: paste peer-scoped keys from app.honcho.dev/api-keys
 
 ## Config paths
 

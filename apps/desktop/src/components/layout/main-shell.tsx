@@ -7,6 +7,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AgentSwitcher } from "@/features/connection/agent-switcher";
 import { connectionLabel } from "@/lib/connection";
 import { useConnection } from "@/features/connection/connection-context";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ export function MainShell() {
           <p className="mt-1 text-xs text-muted-foreground">
             {config ? connectionLabel(config) : "Not connected"}
           </p>
+          {config && <AgentSwitcher className="mt-3" />}
         </div>
         <nav className="flex flex-1 flex-col gap-1 p-2">
           {nav.map(({ to, label, icon: Icon }) => (

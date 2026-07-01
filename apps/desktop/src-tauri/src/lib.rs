@@ -5,26 +5,41 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AgentProfile {
+    pub ai_peer: String,
+    pub scoped_api_key: String,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectionConfig {
     pub mode: String,
     pub base_url: String,
-    pub api_key: String,
     pub workspace_id: String,
     pub peer_name: String,
-    pub ai_peer: String,
+    pub admin_api_key: Option<String>,
+    pub agents: Vec<AgentProfile>,
+    pub active_agent_id: String,
 }
 
 const STORE_PATH: &str = "hermes-connection.json";
 const STORE_KEY: &str = "connection";
 
+fn active_agent<'a>(config: &'a ConnectionConfig) -> Result<&'a AgentProfile, String> {
+    config
+        .agents
+        .iter()
+        .find(|a| a.ai_peer == config.active_agent_id)
+        .or_else(|| config.agents.first())
+        .ok_or_else(|| "No agents configured".to_string())
+}
+
 #[tauri::command]
-async fn load_connection(app: AppHandle) -> Result<Option<ConnectionConfig>, String> {
+async fn load_connection(app: AppHandle) -> Result<Option<serde_json::Value>, String> {
     let store = tauri_plugin_store::StoreExt::store(&app, STORE_PATH).map_err(|e| e.to_string())?;
     let value = store.get(STORE_KEY);
-    match value {
-        Some(v) => serde_json::from_value(v).map_err(|e| e.to_string()),
-        None => Ok(None),
-    }
+    Ok(value)
 }
 
 #[tauri::command]
@@ -47,6 +62,28 @@ async fn clear_connection(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 async fn check_health(base_url: String, api_key: String) -> Result<bool, String> {
     let url = format!("{}/v3/workspaces?size=1", base_url.trim_end_matches('/'));
+    let client = reqwest::Client::new();
+    let mut request = client.get(url);
+    if !api_key.trim().is_empty() {
+        request = request.header("Authorization", format!("Bearer {}", api_key));
+    }
+    let response = request.send().await.map_err(|e| e.to_string())?;
+    Ok(response.status().is_success())
+}
+
+#[tauri::command]
+async fn check_peer_health(
+    base_url: String,
+    api_key: String,
+    workspace_id: String,
+    peer_id: String,
+) -> Result<bool, String> {
+    let url = format!(
+        "{}/v3/workspaces/{}/peers/{}",
+        base_url.trim_end_matches('/'),
+        workspace_id,
+        peer_id
+    );
     let client = reqwest::Client::new();
     let mut request = client.get(url);
     if !api_key.trim().is_empty() {
@@ -127,7 +164,8 @@ pub fn run() {
             load_connection,
             save_connection,
             clear_connection,
-            check_health
+            check_health,
+            check_peer_health
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
