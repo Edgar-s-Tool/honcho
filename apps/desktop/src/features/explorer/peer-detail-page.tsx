@@ -20,21 +20,31 @@ export function PeerDetailPage() {
 				await Promise.all(
 					sessions.items.map(async (session) => {
 						const page = await session.messages({ size: 1, reverse: true });
+						const timestamp = page.items[0]?.createdAt
+							? Date.parse(page.items[0].createdAt)
+							: -1;
 						return {
 							session,
-							timestamp: page.items[0]?.createdAt
-								? Date.parse(page.items[0].createdAt)
-								: -1,
+							hasMessages: page.items.length > 0,
+							timestamp: Number.isFinite(timestamp) ? timestamp : -1,
 						};
 					}),
 				)
 			).reduce<{
 				session: (typeof sessions.items)[number] | null;
+				hasMessages: boolean;
 				timestamp: number;
 			}>(
-				(current, entry) =>
-					entry.timestamp > current.timestamp ? entry : current,
-				{ session: null, timestamp: -1 },
+				(current, entry) => {
+					if (!current.session) {
+						return entry;
+					}
+					if (entry.hasMessages !== current.hasMessages) {
+						return entry.hasMessages ? entry : current;
+					}
+					return entry.timestamp > current.timestamp ? entry : current;
+				},
+				{ session: null, hasMessages: false, timestamp: -1 },
 			).session;
 			if (!latestSession) return [];
 			const page = await latestSession.messages({ size: 30, reverse: true });

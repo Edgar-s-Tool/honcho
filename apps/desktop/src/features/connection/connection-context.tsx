@@ -41,12 +41,6 @@ export function ConnectionProvider({
 				const saved = await loadConnection();
 				if (!saved || cancelled) return;
 
-				const ok = await checkHealth(saved.baseUrl, saved.apiKey);
-				if (!ok || cancelled) {
-					resetHonchoClient();
-					return;
-				}
-
 				initHonchoClient(saved);
 				setConfig(saved);
 			} finally {

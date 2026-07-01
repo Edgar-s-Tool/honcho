@@ -42,11 +42,9 @@ export function DialecticChatPage() {
 			streamAbortRef.current = controller;
 			const targetPeerId =
 				config?.peerName && config?.aiPeer
-					? peerId === config.peerName
-						? config.aiPeer
-						: peerId === config.aiPeer
-							? config.peerName
-							: undefined
+					? peerId === config.aiPeer
+						? config.peerName
+						: undefined
 					: undefined;
 
 			try {
