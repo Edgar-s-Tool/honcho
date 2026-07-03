@@ -1,11 +1,20 @@
 import type { HonchoConfig } from "@honcho-ai/sdk";
+import {
+	defaultOnePasswordAuth,
+	isOpSecretRef,
+	resolveOpSecret,
+	type OnePasswordAuth,
+} from "./onepassword";
 
 export type ConnectionMode = "cloud" | "local";
 
 /** One Hermes AI agent with its own Honcho peer-scoped API key. */
 export interface AgentProfile {
 	aiPeer: string;
+	/** Plaintext scoped key (optional when scopedApiKeyRef is set). */
 	scopedApiKey: string;
+	/** 1Password secret reference for scoped key. */
+	scopedApiKeyRef?: string;
 	label?: string;
 }
 
@@ -17,6 +26,12 @@ export interface ConnectionConfig {
 	peerName: string;
 	/** Admin/workspace key — used only to mint scoped keys, never for runtime API calls. */
 	adminApiKey?: string;
+	/** 1Password reference for admin key. */
+	adminApiKeyRef?: string;
+	/** 1Password account name for DesktopAuth (optional). */
+	onePasswordAccount?: string;
+	/** Preferred 1Password auth mode when resolving refs. */
+	onePasswordAuthMode?: "service_account" | "desktop";
 	agents: AgentProfile[];
 	activeAgentId: string;
 }
@@ -45,6 +60,8 @@ function parseAgentProfile(raw: unknown): AgentProfile | null {
 	return {
 		aiPeer: raw.aiPeer,
 		scopedApiKey: raw.scopedApiKey,
+		scopedApiKeyRef:
+			typeof raw.scopedApiKeyRef === "string" ? raw.scopedApiKeyRef : undefined,
 		label: typeof raw.label === "string" ? raw.label : undefined,
 	};
 }
@@ -56,6 +73,42 @@ export function hasDuplicateAgentIds(agents: AgentProfile[]): boolean {
 		ids.add(agent.aiPeer);
 	}
 	return false;
+}
+
+export function agentHasScopedCredential(agent: AgentProfile): boolean {
+	return Boolean(agent.scopedApiKey.trim() || isOpSecretRef(agent.scopedApiKeyRef));
+}
+
+export function configHasScopedCredential(config: ConnectionConfig): boolean {
+	return config.agents.some(agentHasScopedCredential);
+}
+
+function opAuthForConfig(config: ConnectionConfig): OnePasswordAuth {
+	return defaultOnePasswordAuth(
+		config,
+		config.onePasswordAuthMode ?? "service_account",
+	);
+}
+
+/** Resolve 1Password refs into an in-memory config (plaintext keys for runtime only). */
+export async function materializeConnectionSecrets(
+	config: ConnectionConfig,
+): Promise<ConnectionConfig> {
+	const auth = opAuthForConfig(config);
+	let adminApiKey = config.adminApiKey;
+	if (isOpSecretRef(config.adminApiKeyRef)) {
+		adminApiKey = await resolveOpSecret(config.adminApiKeyRef!, auth);
+	}
+
+	const agents = await Promise.all(
+		config.agents.map(async (agent) => {
+			if (!isOpSecretRef(agent.scopedApiKeyRef)) return agent;
+			const scopedApiKey = await resolveOpSecret(agent.scopedApiKeyRef!, auth);
+			return { ...agent, scopedApiKey };
+		}),
+	);
+
+	return { ...config, adminApiKey, agents };
 }
 
 /** @deprecated Legacy single-key shape — migrated on load. */
@@ -145,6 +198,17 @@ export function migrateConnection(raw: unknown): ConnectionConfig | null {
 			peerName: o.peerName,
 			adminApiKey:
 				typeof o.adminApiKey === "string" ? o.adminApiKey : undefined,
+			adminApiKeyRef:
+				typeof o.adminApiKeyRef === "string" ? o.adminApiKeyRef : undefined,
+			onePasswordAccount:
+				typeof o.onePasswordAccount === "string"
+					? o.onePasswordAccount
+					: undefined,
+			onePasswordAuthMode:
+				o.onePasswordAuthMode === "desktop" ||
+				o.onePasswordAuthMode === "service_account"
+					? o.onePasswordAuthMode
+					: undefined,
 			agents: parsedAgents,
 			activeAgentId: o.activeAgentId,
 		};
