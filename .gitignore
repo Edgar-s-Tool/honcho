@@ -28,6 +28,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!apps/desktop/src/lib/
 lib64/
 parts/
 sdist/
@@ -179,6 +180,9 @@ cython_debug/
 supabase/
 
 docs/node_modules
+node_modules/
+apps/desktop/dist/
+*.tsbuildinfo
 
 timing_logs.csv
 

@@ -248,16 +248,19 @@ export class Peer {
     target?: string
     session_id?: string
     reasoning_level?: string
+    signal?: AbortSignal
   }): Promise<Response> {
     await this._ensureWorkspace()
+    const { signal, ...body } = params
     return this._http.stream(
       'POST',
       `/${API_VERSION}/workspaces/${this.workspaceId}/peers/${this.id}/chat`,
       {
         body: {
-          ...params,
+          ...body,
           stream: true,
         },
+        signal,
       }
     )
   }
@@ -442,6 +445,7 @@ export class Peer {
       target?: string | Peer
       session?: string | Session
       reasoningLevel?: string
+      signal?: AbortSignal
     }
   ): Promise<DialecticStreamResponse> {
     const targetId = options?.target
@@ -467,6 +471,7 @@ export class Peer {
       target: chatParams.target,
       session_id: chatParams.session,
       reasoning_level: chatParams.reasoningLevel,
+      signal: options?.signal,
     })
 
     return createDialecticStream(response)
