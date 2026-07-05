@@ -31,6 +31,20 @@ hermes memory setup honcho
 
 Or point at this app's connection settings via `~/.hermes/honcho.json`.
 
+## 1Password
+
+Load Honcho keys via `@1password/sdk` and `op://` secret references.
+
+**App:** Connection wizard → 1Password → enter refs; auth via desktop app or service account.
+
+**CLI:**
+
+```bash
+cd apps/desktop
+cp .env.example .env   # OP_SERVICE_ACCOUNT_TOKEN + HONCHO_OP_SCOPED_REF
+pnpm op:cloud-test
+```
+
 ## Development
 
 From the monorepo root:

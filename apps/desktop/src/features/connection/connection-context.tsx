@@ -2,6 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useQueryClient } from "@tanstack/react-query";
 import type { AgentProfile, ConnectionConfig } from "@/lib/connection";
 import {
+  configHasScopedCredential,
+  materializeConnectionSecrets,
+} from "@/lib/connection";
+import {
   checkAdminKey,
   checkHealth,
   clearConnection,
@@ -41,8 +45,12 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
       try {
         const saved = await loadConnection();
         if (!saved || cancelled) return;
-        initHonchoClient(saved);
+        const resolved = await materializeConnectionSecrets(saved);
+        if (cancelled) return;
+        initHonchoClient(resolved);
         setConfig(saved);
+      } catch (error) {
+        console.error("Failed to load connection from 1Password:", error);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -54,24 +62,29 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const connect = useCallback(async (next: ConnectionConfig) => {
-    if (!next.agents.length || !next.agents.some((a) => a.scopedApiKey || next.mode === "local")) {
-      throw new Error("Add at least one AI agent with a scoped API key.");
+    if (
+      !next.agents.length ||
+      !(configHasScopedCredential(next) || next.mode === "local")
+    ) {
+      throw new Error("Add at least one AI agent with a scoped API key or op:// ref.");
     }
-    const ok = await checkHealth(next);
+    const resolved = await materializeConnectionSecrets(next);
+    const ok = await checkHealth(resolved);
     if (!ok) {
       throw new Error(
         "Could not verify the active agent's scoped key. Check peer ID and key scope.",
       );
     }
-    initHonchoClient(next);
+    initHonchoClient(resolved);
     await saveConnection(next);
     setConfig(next);
   }, []);
 
   const updateConfig = useCallback(
     async (next: ConnectionConfig) => {
+      const resolved = await materializeConnectionSecrets(next);
       await saveConnection(next);
-      switchHonchoAgent(next);
+      switchHonchoAgent(resolved);
       setConfig(next);
       await queryClient.invalidateQueries();
     },
@@ -82,7 +95,8 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
     async (aiPeer: string) => {
       if (!config) return;
       const next = { ...config, activeAgentId: aiPeer };
-      const ok = await checkHealth(next);
+      const resolved = await materializeConnectionSecrets(next);
+      const ok = await checkHealth(resolved);
       if (!ok) {
         throw new Error(`Scoped key for agent "${aiPeer}" failed health check.`);
       }
@@ -129,7 +143,8 @@ export function ConnectionProvider({ children }: { children: React.ReactNode }) 
   }, [queryClient]);
 
   const testConnection = useCallback(async (candidate: ConnectionConfig) => {
-    return checkHealth(candidate);
+    const resolved = await materializeConnectionSecrets(candidate);
+    return checkHealth(resolved);
   }, []);
 
   const value = useMemo(

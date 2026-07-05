@@ -16,8 +16,10 @@ import {
 	type ConnectionConfig,
 	type ConnectionMode,
 	LOCAL_DEFAULTS,
+	configHasScopedCredential,
 	createDefaultAgent,
 	hasDuplicateAgentIds,
+	materializeConnectionSecrets,
 } from "@/lib/connection";
 import { useConnection } from "./connection-context";
 
@@ -28,6 +30,11 @@ export function ConnectionWizard() {
 	const { connect, testConnection, mintScopedKey } = useConnection();
 	const [mode, setMode] = useState<ConnectionMode>("cloud");
 	const [adminApiKey, setAdminApiKey] = useState("");
+	const [adminApiKeyRef, setAdminApiKeyRef] = useState("");
+	const [onePasswordAccount, setOnePasswordAccount] = useState("");
+	const [onePasswordAuthMode, setOnePasswordAuthMode] = useState<
+		"service_account" | "desktop"
+	>("desktop");
 	const [baseUrl, setBaseUrl] = useState(CLOUD_DEFAULTS.baseUrl);
 	const [workspaceId, setWorkspaceId] = useState(CLOUD_DEFAULTS.workspaceId);
 	const [peerName, setPeerName] = useState("user");
@@ -46,9 +53,16 @@ export function ConnectionWizard() {
 		workspaceId,
 		peerName,
 		adminApiKey: adminApiKey || undefined,
+		adminApiKeyRef: adminApiKeyRef || undefined,
+		onePasswordAccount: onePasswordAccount || undefined,
+		onePasswordAuthMode,
 		agents,
 		activeAgentId,
 	});
+
+	const hasAdminCredential = Boolean(
+		adminApiKey.trim() || adminApiKeyRef.trim().startsWith("op://"),
+	);
 
 	const handleModeChange = (next: ConnectionMode) => {
 		setMode(next);
@@ -81,20 +95,21 @@ export function ConnectionWizard() {
 
 	const handleMint = async (index: number) => {
 		const agent = agents[index];
-		if (!adminApiKey) {
-			setError("Enter an admin/workspace key to mint scoped keys.");
+		if (!hasAdminCredential) {
+			setError("Enter an admin key or op:// reference to mint scoped keys.");
 			return;
 		}
 		setMintingPeer(agent.aiPeer);
 		setError(null);
 		try {
+			const resolved = await materializeConnectionSecrets(buildConfig());
 			const key = await mintScopedKey({
-				adminApiKey,
+				adminApiKey: resolved.adminApiKey ?? "",
 				aiPeer: agent.aiPeer,
 				baseUrl,
 				workspaceId,
 			});
-			updateAgent(index, { scopedApiKey: key });
+			updateAgent(index, { scopedApiKey: key, scopedApiKeyRef: undefined });
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "Failed to mint scoped key");
 		} finally {
@@ -127,7 +142,7 @@ export function ConnectionWizard() {
 		}
 	};
 
-	const hasScopedKey = agents.some((a) => a.scopedApiKey);
+	const hasScopedKey = configHasScopedCredential(buildConfig());
 	const hasDuplicateIds = hasDuplicateAgentIds(agents);
 	const hasBlankAgentIds = agents.some((a) => !a.aiPeer.trim());
 	const hasInvalidAgents =
@@ -203,6 +218,52 @@ export function ConnectionWizard() {
 						</div>
 					</div>
 
+					<div className="space-y-3 rounded-lg border border-border p-3">
+						<Label className="text-base">1Password</Label>
+						<p className="text-xs text-muted-foreground">
+							Store keys in 1Password and reference them as{" "}
+							<code className="rounded bg-muted px-1">op://vault/item/field</code>.
+							Uses <code>@1password/sdk</code> via Tauri (service account or
+							desktop app).
+						</p>
+						<div className="grid gap-3 md:grid-cols-2">
+							<div className="space-y-2">
+								<Label htmlFor="opAuthMode">Auth mode</Label>
+								<select
+									id="opAuthMode"
+									className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+									value={onePasswordAuthMode}
+									onChange={(e) =>
+										setOnePasswordAuthMode(
+											e.target.value as "service_account" | "desktop",
+										)
+									}
+								>
+									<option value="desktop">1Password desktop app</option>
+									<option value="service_account">Service account token</option>
+								</select>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="opAccount">Account name (desktop auth)</Label>
+								<Input
+									id="opAccount"
+									value={onePasswordAccount}
+									onChange={(e) => setOnePasswordAccount(e.target.value)}
+									placeholder="As shown in 1Password sidebar"
+								/>
+							</div>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="adminKeyRef">Admin key reference (op://)</Label>
+							<Input
+								id="adminKeyRef"
+								value={adminApiKeyRef}
+								onChange={(e) => setAdminApiKeyRef(e.target.value)}
+								placeholder="op://Private/Honcho/admin-key"
+							/>
+						</div>
+					</div>
+
 					<div className="space-y-2">
 						<Label htmlFor="adminKey">Admin / workspace key (mint only)</Label>
 						<Input
@@ -210,7 +271,7 @@ export function ConnectionWizard() {
 							type="password"
 							value={adminApiKey}
 							onChange={(e) => setAdminApiKey(e.target.value)}
-							placeholder="Used once to generate per-peer scoped keys"
+							placeholder="Or paste plaintext admin key"
 						/>
 					</div>
 
@@ -273,20 +334,32 @@ export function ConnectionWizard() {
 								</div>
 								<div className="flex gap-2">
 									<Input
+										className="flex-1"
+										value={agent.scopedApiKeyRef ?? ""}
+										onChange={(e) =>
+											updateAgent(index, {
+												scopedApiKeyRef: e.target.value || undefined,
+											})
+										}
+										placeholder="op://vault/item/scoped-key (optional)"
+									/>
+								</div>
+								<div className="flex gap-2">
+									<Input
 										type="password"
 										className="flex-1"
 										value={agent.scopedApiKey}
 										onChange={(e) =>
 											updateAgent(index, { scopedApiKey: e.target.value })
 										}
-										placeholder="Peer-scoped API key"
+										placeholder="Or paste peer-scoped API key"
 									/>
 									<Button
 										type="button"
 										variant="secondary"
 										disabled={
 											mintingPeer === agent.aiPeer ||
-											!adminApiKey ||
+											!hasAdminCredential ||
 											!agent.aiPeer.trim() ||
 											hasDuplicateIds
 										}

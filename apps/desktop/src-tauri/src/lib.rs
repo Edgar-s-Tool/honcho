@@ -1,4 +1,6 @@
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::process::Command;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
@@ -8,7 +10,15 @@ use tauri::{AppHandle, Emitter, Manager};
 pub struct AgentProfile {
     pub ai_peer: String,
     pub scoped_api_key: String,
+    pub scoped_api_key_ref: Option<String>,
     pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OnePasswordAuth {
+    pub mode: String,
+    pub account_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,6 +29,9 @@ pub struct ConnectionConfig {
     pub workspace_id: String,
     pub peer_name: String,
     pub admin_api_key: Option<String>,
+    pub admin_api_key_ref: Option<String>,
+    pub one_password_account: Option<String>,
+    pub one_password_auth_mode: Option<String>,
     pub agents: Vec<AgentProfile>,
     pub active_agent_id: String,
 }
@@ -94,6 +107,39 @@ async fn check_peer_health(
     Ok(response.status().is_success())
 }
 
+fn resolve_op_script_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../scripts/resolve-op-secret.mjs")
+}
+
+#[tauri::command]
+async fn resolve_onepassword_secret(
+    reference: String,
+    auth: OnePasswordAuth,
+) -> Result<String, String> {
+    let script = resolve_op_script_path();
+    if !script.exists() {
+        return Err(format!("1Password script not found: {}", script.display()));
+    }
+
+    let mut cmd = Command::new("node");
+    cmd.arg(&script).arg(&reference).arg(&auth.mode);
+    if let Some(account) = &auth.account_name {
+        cmd.arg(account);
+    }
+
+    let output = cmd.output().map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(if stderr.trim().is_empty() {
+            "1Password secret resolution failed".to_string()
+        } else {
+            stderr.trim().to_string()
+        });
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let show = MenuItem::with_id(app, "show", "Show Hermes", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
@@ -166,7 +212,8 @@ pub fn run() {
             save_connection,
             clear_connection,
             check_health,
-            check_peer_health
+            check_peer_health,
+            resolve_onepassword_secret
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

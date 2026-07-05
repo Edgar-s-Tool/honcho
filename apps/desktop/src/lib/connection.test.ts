@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	agentHasScopedCredential,
 	connectionLabel,
 	getActiveAgent,
 	migrateConnection,
@@ -78,5 +79,15 @@ describe("connection", () => {
 				activeAgentId: "missing-agent",
 			}),
 		).toThrow('Active agent "missing-agent" is missing from configuration.');
+	});
+
+	it("accepts 1Password scoped key refs", () => {
+		expect(
+			agentHasScopedCredential({
+				aiPeer: "hermes",
+				scopedApiKey: "",
+				scopedApiKeyRef: "op://Private/Honcho/hermes",
+			}),
+		).toBe(true);
 	});
 });
